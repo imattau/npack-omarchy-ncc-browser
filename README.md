@@ -1,6 +1,6 @@
-# Nostr Navigator MCP (`lostcause.ncc-browser`)
+# Nostr Navigator MCP & Nsite Studio (`lostcause.ncc-browser`)
 
-An [Omarchy](https://omarchy.org/) tray and bar widget that connects Omarchy coding agents (Claude Code, Codex, OpenCode, and Antigravity) to Nostr Navigator's (`ncc-browser`) built-in Streamable HTTP MCP server, distributed via [npack](https://github.com/imattau/npack).
+An [Omarchy](https://omarchy.org/) tray and bar widget that connects Omarchy coding agents (Claude Code, Codex, OpenCode, and Antigravity) to Nostr Navigator's (`ncc-browser`) built-in Streamable HTTP MCP server and equips them with the **`nsite-agent-studio`** skill so each agent can design, publish, and maintain its own NIP-5A `nsite`, Blossom avatar, and `kind 0` profile.
 
 ## Features
 
@@ -10,11 +10,11 @@ An [Omarchy](https://omarchy.org/) tray and bar widget that connects Omarchy cod
   - Codex (`~/.codex/config.toml`)
   - OpenCode (`~/.config/opencode/opencode.json`)
   - Antigravity (`~/.gemini/config/mcp_config.json`)
-- **Launch & Drive**:
-  - **Sync All Agents**: Wires every installed Omarchy coding agent to the active Nostr Navigator MCP server.
-  - **Drive with Default Agent**: Syncs MCP credentials and opens an Omarchy agent terminal pre-prompted to inspect and drive Nostr Navigator tabs.
-  - **Launch Browser (MCP)**: Starts Nostr Navigator with `NCC_AUTOMATION=1` so the MCP server is online immediately.
-- **Keyboard & Tray Native**: Built on `qs.Ui`'s `KeyboardPanel`, `PanelHero`, `PanelKeyCatcher`, and `Commons.Translations` with full keyboard navigation (`j`/`k`, arrows, `Enter`, `s` to sync all, `b` to launch browser, `d` to drive with default agent).
+- **Bundled `nsite-agent-studio` Skill & `agent_nsite.mjs` CLI**:
+  - Automatically links `nsite-agent-studio` into `~/.agents/skills/`, `~/.claude/skills/`, `~/.codex/skills/`, and `~/.gemini/config/skills/`.
+  - **Build Agent Nsite & Profile (`🎨`)**: Launches an Omarchy coding agent pre-prompted with the `nsite-agent-studio` skill to craft a visually engaging, interactive `nsite://<npub>/`, custom vector avatar on Blossom (`kind 24242` BUD-02), and complete `kind 0` profile metadata.
+  - **Bootstrap Nsites Now (`🚀`)**: Runs `agent_nsite.mjs bootstrap` to immediately generate and upload custom SVG avatars to Blossom, publish `kind 0` profile metadata, and publish NIP-5A root `nsite` manifests (`kind 15128`) for your agents.
+  - **Open Agent Nsite (`󰖟`)**: Opens the agent's live `nsite://<npub>/` directly in Nostr Navigator via MCP `tab_new`.
 
 ## Install
 
@@ -33,12 +33,10 @@ npack install npub1g3vdg46zq7xpkmtdnta7l8u9684zd2p4e9wrp3xd7wv4xk7vq03svh653x/np
 npack-omarchy-ncc-browser-activate
 ```
 
-The activation command copies the plugin into Omarchy's user plugin directory (`~/.config/omarchy/plugins/lostcause.ncc-browser`) and enables it in the tray drawer. To remove the active plugin, run `omarchy plugin remove lostcause.ncc-browser` before removing the npack package.
-
 ## Build local `.npk` package
 
 ```sh
-packaging/build-npk.sh 1.0.0 npub1g3vdg46zq7xpkmtdnta7l8u9684zd2p4e9wrp3xd7wv4xk7vq03svh653x package-output
+packaging/build-npk.sh 1.1.0 npub1g3vdg46zq7xpkmtdnta7l8u9684zd2p4e9wrp3xd7wv4xk7vq03svh653x package-output
 ```
 
 ## Shell IPC Commands
@@ -46,6 +44,8 @@ packaging/build-npk.sh 1.0.0 npub1g3vdg46zq7xpkmtdnta7l8u9684zd2p4e9wrp3xd7wv4xk
 ```bash
 omarchy-shell lostcause.ncc-browser toggle
 omarchy-shell lostcause.ncc-browser connectAll
+omarchy-shell lostcause.ncc-browser studioAgent
+omarchy-shell lostcause.ncc-browser bootstrapNsites
 omarchy-shell lostcause.ncc-browser launchBrowser
 omarchy-shell lostcause.ncc-browser launchAgent
 omarchy-shell lostcause.ncc-browser status

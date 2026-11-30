@@ -28,10 +28,16 @@ stage=$(mktemp -d "$plugins_dir/.npack-activate.XXXXXX")
 cleanup() { rm -rf -- "$stage"; }
 trap cleanup EXIT
 cp -a "$source_dir/." "$stage/"
-chmod +x "$stage/ncc_mcp.py" 2>/dev/null || true
+chmod +x "$stage/ncc_mcp.py" "$stage/agent_nsite.mjs" 2>/dev/null || true
 omarchy plugin validate "$stage"
 mv -- "$stage" "$target"
 trap - EXIT
+
+for skill_dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
+  mkdir -p "$skill_dir"
+  ln -sfn "$target/skill/nsite-agent-studio" "$skill_dir/nsite-agent-studio"
+done
+
 omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
 omarchy plugin enable "$plugin_id" --section tray
-echo "Activated $plugin_id."
+echo "Activated $plugin_id and installed nsite-agent-studio skill."

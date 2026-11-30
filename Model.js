@@ -45,6 +45,12 @@ function validateMcpUrl(rawUrl) {
   return "http://127.0.0.1:47821/mcp"
 }
 
+function validateNsiteUrl(rawUrl) {
+  var s = sanitizePlain(rawUrl, 256)
+  if (/^nsite:\/\/(npub1[a-z0-9]+|[0-9a-f]{64})(\/[a-z0-9-]*)?\/?$/i.test(s)) return s
+  return ""
+}
+
 function portFromUrl(rawUrl) {
   var url = validateMcpUrl(rawUrl)
   var m = url.match(/:(\d{2,5})\/mcp$/)
@@ -58,6 +64,7 @@ function normalizeStatusPayload(raw) {
   var live = data.live === true
   var browserRunning = data.browserRunning === true
   var enabled = data.enabled === true
+  var skillInstalled = data.skillInstalled !== false
   var mode = sanitizePlain(data.mode || (live ? "live" : (enabled ? "ready" : "offline")), 32)
   var profileLabel = sanitizePlain(data.profileLabel || "NCC Browser", 80)
   var tabCount = clamp(Number(data.tabCount) || 0, 0, 999)
@@ -67,6 +74,7 @@ function normalizeStatusPayload(raw) {
   var omarchyAgents = []
   for (var i = 0; i < rawAgents.length; i++) {
     var a = rawAgents[i] || {}
+    var nsiteAddr = validateNsiteUrl(a.nsiteAddress || "")
     omarchyAgents.push({
       id: sanitizePlain(a.id, 32),
       name: sanitizePlain(a.name, 48),
@@ -78,7 +86,11 @@ function normalizeStatusPayload(raw) {
       shortNpub: shortenNpub(a.npub),
       browserAgentId: sanitizePlain(a.browserAgentId, 64),
       configPath: sanitizePlain(a.configPath, 180),
-      connectCommand: sanitizePlain(a.connectCommand, 360)
+      connectCommand: sanitizePlain(a.connectCommand, 360),
+      hasProfile: a.hasProfile === true,
+      hasPicture: a.hasPicture === true,
+      hasNsite: Boolean(nsiteAddr) || a.hasNsite === true,
+      nsiteAddress: nsiteAddr || (a.npub ? "nsite://" + sanitizePlain(a.npub, 90) + "/" : "")
     })
   }
 
@@ -99,6 +111,7 @@ function normalizeStatusPayload(raw) {
     live: live,
     browserRunning: browserRunning,
     enabled: enabled,
+    skillInstalled: skillInstalled,
     mode: mode,
     mcpUrl: mcpUrl,
     port: port,
@@ -119,6 +132,7 @@ if (typeof module !== "undefined") {
     sanitizePlain: sanitizePlain,
     shortenNpub: shortenNpub,
     validateMcpUrl: validateMcpUrl,
+    validateNsiteUrl: validateNsiteUrl,
     portFromUrl: portFromUrl,
     normalizeStatusPayload: normalizeStatusPayload
   }

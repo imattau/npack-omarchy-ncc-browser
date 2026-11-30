@@ -20,10 +20,15 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("HOME", str(Path.home())))
 CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", str(HOME / ".config")))
+STATE_HOME = Path(os.environ.get("XDG_STATE_HOME", str(HOME / ".local/state")))
 DEFAULT_WORKSPACE = HOME / "workspace" / "ncc-browser"
 DEFAULT_PROFILE = CONFIG_HOME / "NCC Browser"
 DEFAULT_PORT = 47821
 DEFAULT_URL = f"http://127.0.0.1:{DEFAULT_PORT}/mcp"
+PLUGIN_DIR = Path(__file__).resolve().parent
+NSITE_CLI = PLUGIN_DIR / "agent_nsite.mjs"
+SKILL_SOURCE = PLUGIN_DIR / "skill" / "nsite-agent-studio"
+NSITE_CACHE_FILE = STATE_HOME / "omarchy" / "nsites" / "agent_status_cache.json"
 
 AGENT_SPECS = [
     {
@@ -498,7 +503,51 @@ def format_connect_command(agent_id: str, url: str, nsec: str, masked=False) -> 
     return f'claude mcp add --transport http ncc-browser {url} --header "Authorization: Bearer {token}"'
 
 
+def ensure_skill_links() -> bool:
+    if not (SKILL_SOURCE / "SKILL.md").is_file():
+        return False
+    linked = False
+    for target_root in (
+        HOME / ".agents" / "skills",
+        HOME / ".claude" / "skills",
+        HOME / ".codex" / "skills",
+        HOME / ".gemini" / "config" / "skills",
+    ):
+        try:
+            target_root.mkdir(parents=True, exist_ok=True)
+            link_path = target_root / "nsite-agent-studio"
+            if link_path.is_symlink() or not link_path.exists():
+                if link_path.is_symlink() and link_path.resolve() == SKILL_SOURCE.resolve():
+                    linked = True
+                    continue
+                if link_path.is_symlink():
+                    link_path.unlink()
+                link_path.symlink_to(SKILL_SOURCE)
+                linked = True
+        except Exception:
+            pass
+    return linked
+
+
+def load_nsite_cache():
+    if NSITE_CACHE_FILE.is_file():
+        try:
+            return json.loads(NSITE_CACHE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+
+def save_nsite_cache(cache_data: dict):
+    try:
+        atomic_write_json(NSITE_CACHE_FILE, cache_data, mode=0o600)
+    except Exception:
+        pass
+
+
 def build_status(workspace_dir: Path, feedback: str = ""):
+    skill_installed = ensure_skill_links()
+    nsite_cache = load_nsite_cache()
     proc_running, extra_dirs = discover_browser_processes()
     active_info = find_active_automation_info(extra_dirs)
 
@@ -570,6 +619,11 @@ def build_status(workspace_dir: Path, feedback: str = ""):
         else:
             connected, in_sync = False, False
 
+        cached_entry = nsite_cache.get(npub) or nsite_cache.get(aid) or {}
+        local_nsite_dir = STATE_HOME / "omarchy" / "nsites" / spec["identityName"].lower().replace(" ", "-")
+        has_local_nsite = (local_nsite_dir / "index.html").is_file()
+        nsite_addr = cached_entry.get("nsiteAddress") or (f"nsite://{npub}/" if (has_local_nsite and npub) else "")
+
         omarchy_agents.append({
             "id": aid,
             "name": spec["name"],
@@ -581,6 +635,10 @@ def build_status(workspace_dir: Path, feedback: str = ""):
             "browserAgentId": safe_str(b_id, 64),
             "configPath": spec["configPath"],
             "connectCommand": format_connect_command(aid, mcp_url, expected_nsec, masked=True) if expected_nsec else "",
+            "hasProfile": bool(cached_entry.get("hasProfile") or has_local_nsite),
+            "hasPicture": bool(cached_entry.get("hasPicture") or has_local_nsite),
+            "hasNsite": bool(cached_entry.get("hasNsite") or has_local_nsite),
+            "nsiteAddress": safe_str(nsite_addr, 128),
         })
 
     browser_identities = []
@@ -599,6 +657,7 @@ def build_status(workspace_dir: Path, feedback: str = ""):
         "live": live,
         "browserRunning": proc_running or live,
         "enabled": enabled,
+        "skillInstalled": skill_installed,
         "mode": "live" if live else ("ready" if enabled else "offline"),
         "mcpUrl": mcp_url,
         "port": port,
@@ -760,13 +819,10 @@ def cmd_launch_browser(mode: str, workspace_dir: Path):
     print(json.dumps(build_status(workspace_dir, feedback=msg)))
 
 
-def cmd_launch_agent(agent_id: str, workspace_dir: Path):
-    """Sync the agent's MCP config, then launch the agent in an Omarchy TUI terminal."""
-    # First sync this agent so its MCP config has the live port & nsec
+def launch_agent_with_prompt(agent_id: str, prompt: str, workspace_dir: Path):
     if agent_id in ("", "default"):
         agent_id = detect_default_agent()
 
-    # Perform silent sync
     old_stdout = sys.stdout
     try:
         sys.stdout = open(os.devnull, "w")
@@ -776,13 +832,6 @@ def cmd_launch_agent(agent_id: str, workspace_dir: Path):
         sys.stdout = old_stdout
 
     status = build_status(workspace_dir)
-    mcp_url = status["mcpUrl"]
-    prompt = (
-        f"You are connected to Nostr Navigator (ncc-browser) via its built-in MCP server at {mcp_url}. "
-        f"First call tabs_list to inspect open tabs (or tab_new to open a tab bound to your Nostr identity), "
-        f"then let me know you are ready to browse or drive Nostr sites."
-    )
-
     cwd = str(workspace_dir) if workspace_dir.is_dir() else str(HOME)
     if agent_id == status["defaultAgent"] and shutil.which("omarchy-agent-prompt"):
         subprocess.Popen(
@@ -793,7 +842,6 @@ def cmd_launch_agent(agent_id: str, workspace_dir: Path):
             start_new_session=True,
         )
     else:
-        # Launch the specific agent in omarchy-launch-tui
         if agent_id == "claude":
             argv = ["omarchy-launch-tui", "--app-id=org.omarchy.agent", "claude", "--permission-mode", "auto", "--", prompt]
         elif agent_id == "codex":
@@ -811,8 +859,152 @@ def cmd_launch_agent(agent_id: str, workspace_dir: Path):
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
+    return agent_id
 
-    print(json.dumps(build_status(workspace_dir, feedback=f"Launched {agent_id} connected to Nostr Navigator MCP")))
+
+def cmd_launch_agent(agent_id: str, workspace_dir: Path):
+    """Sync the agent's MCP config, then launch the agent in an Omarchy TUI terminal."""
+    status = build_status(workspace_dir)
+    mcp_url = status["mcpUrl"]
+    prompt = (
+        f"You are connected to Nostr Navigator (ncc-browser) via its built-in MCP server at {mcp_url}. "
+        f"First call tabs_list to inspect open tabs (or tab_new to open a tab bound to your Nostr identity), "
+        f"then let me know you are ready to browse or drive Nostr sites."
+    )
+    resolved_id = launch_agent_with_prompt(agent_id, prompt, workspace_dir)
+    print(json.dumps(build_status(workspace_dir, feedback=f"Launched {resolved_id} connected to Nostr Navigator MCP")))
+
+
+def cmd_studio_agent(agent_id: str, workspace_dir: Path):
+    """Launch the agent pre-prompted with the nsite-agent-studio skill to build its nsite & profile."""
+    if agent_id in ("", "default"):
+        agent_id = detect_default_agent()
+    status = build_status(workspace_dir)
+    mcp_url = status["mcpUrl"]
+    agent_info = next((a for a in status["omarchyAgents"] if a["id"] == agent_id), None)
+    agent_name = agent_info["name"] if agent_info else agent_id
+    npub = agent_info["npub"] if agent_info else ""
+    skill_md = SKILL_SOURCE / "SKILL.md"
+    prompt = (
+        f"Activate and read the `nsite-agent-studio` skill ({skill_md}). "
+        f"You are {agent_name} (Nostr identity: {npub}), connected to Nostr Navigator's MCP server at {mcp_url}. "
+        f"1) Complete your Nostr kind-0 profile (name, display_name, rich bio, website) and design/upload a custom SVG avatar to Blossom using `{NSITE_CLI}`. "
+        f"2) Design and publish a visually engaging, interactive root nsite (`nsite://{npub}/`) showcasing your capabilities, live Nostr WebSocket dispatches, and custom vector artwork. "
+        f"3) Open `nsite://{npub}/` in Nostr Navigator via the `tab_new` MCP tool and verify its layout and console logs."
+    )
+    resolved_id = launch_agent_with_prompt(agent_id, prompt, workspace_dir)
+    print(json.dumps(build_status(workspace_dir, feedback=f"Launched {resolved_id} Nsite & Profile Studio")))
+
+
+def cmd_bootstrap_nsite(agent_id: str, workspace_dir: Path):
+    """Run agent_nsite.mjs bootstrap to immediately publish the agent's avatar, kind-0 profile, and root nsite."""
+    targets = [s["id"] for s in AGENT_SPECS] if agent_id == "all" else [agent_id if agent_id != "default" else detect_default_agent()]
+    cache = load_nsite_cache()
+    published = []
+    for aid in targets:
+        spec = next((s for s in AGENT_SPECS if s["id"] == aid), None)
+        ident_name = spec["identityName"] if spec else aid
+        try:
+            res = subprocess.run(
+                ["node", str(NSITE_CLI), "bootstrap", ident_name],
+                cwd=str(workspace_dir),
+                capture_output=True,
+                text=True,
+                timeout=35,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                out = json.loads(res.stdout.strip())
+                npub = out.get("npub", "")
+                addr = out.get("address", f"nsite://{npub}/" if npub else "")
+                entry = {
+                    "hasProfile": True,
+                    "hasPicture": True,
+                    "hasNsite": True,
+                    "nsiteAddress": addr,
+                }
+                if npub:
+                    cache[npub] = entry
+                cache[aid] = entry
+                published.append(f"{ident_name} ({addr})")
+        except Exception:
+            pass
+    save_nsite_cache(cache)
+    msg = f"Published nsite & profile for {', '.join(published)}" if published else "Could not bootstrap nsite (check relay/Blossom connectivity)"
+    print(json.dumps(build_status(workspace_dir, feedback=msg)))
+
+
+def cmd_open_nsite(agent_id: str, workspace_dir: Path):
+    """Open the agent's nsite in Nostr Navigator (via MCP tab_new if live, else launch browser with URL)."""
+    if agent_id in ("", "default"):
+        agent_id = detect_default_agent()
+    status = build_status(workspace_dir)
+    agent_info = next((a for a in status["omarchyAgents"] if a["id"] == agent_id), None)
+    npub = agent_info["npub"] if agent_info else ""
+    nsite_url = (agent_info.get("nsiteAddress") if agent_info else "") or (f"nsite://{npub}/" if npub else "")
+    if not nsite_url:
+        print(json.dumps(build_status(workspace_dir, feedback="No npub found for agent; sync agents first")))
+        return
+
+    # Ensure the nsite is bootstrapped if it hasn't been yet
+    spec = next((s for s in AGENT_SPECS if s["id"] == agent_id), None)
+    ident_name = spec["identityName"] if spec else agent_id
+    local_nsite_dir = STATE_HOME / "omarchy" / "nsites" / ident_name.lower().replace(" ", "-")
+    if not (local_nsite_dir / "index.html").is_file():
+        old_stdout = sys.stdout
+        try:
+            sys.stdout = open(os.devnull, "w")
+            cmd_bootstrap_nsite(agent_id, workspace_dir)
+        finally:
+            sys.stdout.close()
+            sys.stdout = old_stdout
+
+    # Try opening via live MCP tab_new first
+    if status["live"]:
+        _, extra_dirs = discover_browser_processes()
+        active_info = find_active_automation_info(extra_dirs)
+        s_data, _ = load_automation_settings(Path(active_info["profileDir"]) if active_info else DEFAULT_PROFILE)
+        nsec = ""
+        for a in s_data.get("agents", []):
+            if str(a.get("name", "")).lower() == ident_name.lower():
+                nsec = str(a.get("nsec", ""))
+                break
+        if not nsec and active_info and active_info.get("agents"):
+            nsec = str(active_info["agents"][0].get("nsec", ""))
+        if nsec:
+            try:
+                req = urllib.request.Request(
+                    status["mcpUrl"],
+                    data=json.dumps({
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "tab_new", "arguments": {"url": nsite_url}},
+                    }).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {nsec}",
+                        "Host": status["mcpUrl"].split("//", 1)[-1].split("/", 1)[0],
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=3.0) as resp:
+                    if resp.status == 200:
+                        print(json.dumps(build_status(workspace_dir, feedback=f"Opened {nsite_url} in Nostr Navigator")))
+                        return
+            except Exception:
+                pass
+
+    # Fallback: launch ncc-browser with the startup nsite URL
+    installed_bin = HOME / ".local" / "bin" / "ncc-browser"
+    cmd = [str(installed_bin), nsite_url] if installed_bin.is_file() else ["ncc-browser", nsite_url]
+    subprocess.Popen(
+        cmd,
+        env=dict(os.environ, NCC_AUTOMATION="1"),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    print(json.dumps(build_status(workspace_dir, feedback=f"Launching Nostr Navigator at {nsite_url}")))
 
 
 def main():
@@ -834,9 +1026,18 @@ def main():
     elif cmd == "launch-agent":
         target = args[1] if len(args) >= 2 else "default"
         cmd_launch_agent(target, workspace_dir)
+    elif cmd == "studio-agent":
+        target = args[1] if len(args) >= 2 else "default"
+        cmd_studio_agent(target, workspace_dir)
+    elif cmd == "bootstrap-nsite":
+        target = args[1] if len(args) >= 2 else "default"
+        cmd_bootstrap_nsite(target, workspace_dir)
+    elif cmd == "open-nsite":
+        target = args[1] if len(args) >= 2 else "default"
+        cmd_open_nsite(target, workspace_dir)
     else:
         print(
-            "Usage: ncc_mcp.py [status | connect <agent|all> | toggle <on|off> | copy <agent|url> | launch-browser [auto|installed|dev] | launch-agent [agent]]",
+            "Usage: ncc_mcp.py [status | connect <agent|all> | toggle <on|off> | copy <agent|url> | launch-browser [auto|installed|dev] | launch-agent [agent] | studio-agent [agent] | bootstrap-nsite [agent|all] | open-nsite [agent]]",
             file=sys.stderr,
         )
         sys.exit(2)

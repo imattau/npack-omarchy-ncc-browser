@@ -30,6 +30,7 @@ Panel {
   property bool live: false
   property bool browserRunning: false
   property bool automationEnabled: false
+  property bool skillInstalled: true
   property string mode: "offline"
   property string mcpUrl: "http://127.0.0.1:47821/mcp"
   property int port: 47821
@@ -73,6 +74,7 @@ Panel {
       live = norm.live
       browserRunning = norm.browserRunning
       automationEnabled = norm.enabled
+      skillInstalled = norm.skillInstalled
       mode = norm.mode
       mcpUrl = norm.mcpUrl
       port = norm.port
@@ -125,12 +127,25 @@ Panel {
     runBackend(["launch-agent", String(agentId || "default")])
   }
 
+  function studioAgent(agentId) {
+    close()
+    runBackend(["studio-agent", String(agentId || "default")])
+  }
+
+  function bootstrapNsite(agentId) {
+    runBackend(["bootstrap-nsite", String(agentId || "default")])
+  }
+
+  function openNsite(agentId) {
+    runBackend(["open-nsite", String(agentId || "default")])
+  }
+
   function copyCommand(targetId) {
     runBackend(["copy", String(targetId || "url")])
   }
 
   function ensureCursor() {
-    actionIndex = Model.clampIndex(actionIndex, 4)
+    actionIndex = Model.clampIndex(actionIndex, 6)
     agentIndex = Model.clampIndex(agentIndex, omarchyAgents.length)
     identityIndex = Model.clampIndex(identityIndex, browserIdentities.length)
     if (focusSection === "agents" && omarchyAgents.length === 0) focusSection = "actions"
@@ -150,7 +165,7 @@ Panel {
           if (actionIndex >= 2) actionIndex -= 2
           else focusSection = "header"
         } else {
-          if (actionIndex < 2) actionIndex += 2
+          if (actionIndex < 4) actionIndex += 2
           else if (omarchyAgents.length > 0) { focusSection = "agents"; agentIndex = 0 }
           else if (browserIdentities.length > 0) { focusSection = "identities"; identityIndex = 0 }
         }
@@ -172,7 +187,7 @@ Panel {
         }
       }
     } else if (dx !== 0 && focusSection === "actions") {
-      actionIndex = Model.clampIndex(actionIndex + (dx > 0 ? 1 : -1), 4)
+      actionIndex = Model.clampIndex(actionIndex + (dx > 0 ? 1 : -1), 6)
     }
     ensureCursor()
   }
@@ -184,11 +199,13 @@ Panel {
     } else if (focusSection === "actions") {
       if (actionIndex === 0) connectAgent("all")
       else if (actionIndex === 1) launchAgent("default")
-      else if (actionIndex === 2) launchBrowser("auto")
-      else if (actionIndex === 3) copyCommand("url")
+      else if (actionIndex === 2) studioAgent("default")
+      else if (actionIndex === 3) bootstrapNsite("all")
+      else if (actionIndex === 4) launchBrowser("auto")
+      else if (actionIndex === 5) copyCommand("url")
     } else if (focusSection === "agents" && omarchyAgents.length > 0) {
       var a = omarchyAgents[agentIndex]
-      if (a) connectAgent(a.id)
+      if (a) studioAgent(a.id)
     } else if (focusSection === "identities" && browserIdentities.length > 0) {
       var b = browserIdentities[identityIndex]
       if (b) copyCommand(b.id)
@@ -240,6 +257,8 @@ Panel {
     function connectAll(): string { root.connectAgent("all"); return "ok" }
     function launchBrowser(): string { root.launchBrowser("auto"); return "ok" }
     function launchAgent(): string { root.launchAgent("default"); return "ok" }
+    function studioAgent(): string { root.studioAgent("default"); return "ok" }
+    function bootstrapNsites(): string { root.bootstrapNsite("all"); return "ok" }
     function status(): string { return root.mcpUrl }
   }
 
@@ -264,7 +283,7 @@ Panel {
     }
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) root.connectAgent("all")
-      else if (buttonCode === Qt.MiddleButton) root.launchAgent("default")
+      else if (buttonCode === Qt.MiddleButton) root.studioAgent("default")
       else root.toggle()
     }
   }
@@ -276,8 +295,8 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(390))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(620))
+    contentWidth: panel.fittedContentWidth(Style.space(410))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(660))
 
     content: PanelKeyCatcher {
       id: keyCatcher
@@ -295,6 +314,8 @@ Panel {
         else if (t === "s" || t === "S") root.connectAgent("all")
         else if (t === "b" || t === "B") root.launchBrowser("auto")
         else if (t === "d" || t === "D") root.launchAgent("default")
+        else if (t === "n" || t === "N") root.studioAgent("default")
+        else if (t === "p" || t === "P") root.bootstrapNsite("all")
         else if (t === "c" || t === "C") root.copyCommand("url")
       }
 
@@ -412,7 +433,7 @@ Panel {
 
               Row {
                 width: parent.width
-                spacing: Style.space(10)
+                spacing: Style.space(8)
 
                 Text {
                   textFormat: Text.PlainText
@@ -448,10 +469,11 @@ Panel {
 
                 Text {
                   textFormat: Text.PlainText
-                  text: strings.tn("status.agents", root.browserIdentities.length).arg(Commons.I18n.formatNumber(root.browserIdentities.length))
-                  color: root.dim
+                  text: strings.t("status.skillReady")
+                  color: root.skillInstalled ? root.accent : root.dim
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
+                  font.bold: true
                 }
               }
             }
@@ -470,7 +492,7 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
-          // 3. Quick Agent & Browser Action Grid (2x2)
+          // 3. Quick Agent & Nsite Studio Action Grid (3x2)
           Column {
             width: parent.width
             spacing: Style.space(8)
@@ -521,8 +543,8 @@ Panel {
 
               Button {
                 width: Math.floor((parent.width - parent.spacing) / 2)
-                text: Model.neutralizeMarkup(strings.t("actions.launchBrowser"))
-                iconText: "󰈹"
+                text: Model.neutralizeMarkup(strings.t("actions.studioAgent"))
+                iconText: "🎨"
                 foreground: root.foreground
                 accent: root.accent
                 bordered: true
@@ -530,6 +552,39 @@ Panel {
                 horizontalPadding: Style.space(10)
                 verticalPadding: Style.space(8)
                 onHovered: function(on) { if (on) { root.cursorActive = true; root.focusSection = "actions"; root.actionIndex = 2 } }
+                onClicked: root.studioAgent("default")
+              }
+
+              Button {
+                width: parent.width - parent.children[0].width - parent.spacing
+                text: Model.neutralizeMarkup(strings.t("actions.bootstrapAll"))
+                iconText: "🚀"
+                foreground: root.foreground
+                accent: root.accent
+                bordered: true
+                hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === 3
+                horizontalPadding: Style.space(10)
+                verticalPadding: Style.space(8)
+                onHovered: function(on) { if (on) { root.cursorActive = true; root.focusSection = "actions"; root.actionIndex = 3 } }
+                onClicked: root.bootstrapNsite("all")
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+
+              Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                text: Model.neutralizeMarkup(strings.t("actions.launchBrowser"))
+                iconText: "󰈹"
+                foreground: root.foreground
+                accent: root.accent
+                bordered: true
+                hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === 4
+                horizontalPadding: Style.space(10)
+                verticalPadding: Style.space(8)
+                onHovered: function(on) { if (on) { root.cursorActive = true; root.focusSection = "actions"; root.actionIndex = 4 } }
                 onClicked: root.launchBrowser("auto")
               }
 
@@ -540,10 +595,10 @@ Panel {
                 foreground: root.foreground
                 accent: root.accent
                 bordered: true
-                hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === 3
+                hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === 5
                 horizontalPadding: Style.space(10)
                 verticalPadding: Style.space(8)
-                onHovered: function(on) { if (on) { root.cursorActive = true; root.focusSection = "actions"; root.actionIndex = 3 } }
+                onHovered: function(on) { if (on) { root.cursorActive = true; root.focusSection = "actions"; root.actionIndex = 5 } }
                 onClicked: root.copyCommand("url")
               }
             }
@@ -553,7 +608,7 @@ Panel {
             foreground: root.foreground
           }
 
-          // 4. Omarchy Agents MCP Matrix
+          // 4. Omarchy Agents MCP & Nsite Matrix
           Column {
             width: parent.width
             spacing: Style.space(8)
@@ -587,7 +642,7 @@ Panel {
                     root.focusSection = "agents"
                     root.agentIndex = agentRow.index
                   }
-                  onClicked: root.connectAgent(agentRow.modelData.id)
+                  onClicked: root.studioAgent(agentRow.modelData.id)
                 }
 
                 Row {
@@ -609,7 +664,7 @@ Panel {
                       : (agentRow.modelData.connected ? Qt.lighter(root.accent, 1.2) : root.dim)
                   }
 
-                  // Agent Name + Config / npub subtitle
+                  // Agent Name + Config / npub / Nsite & Profile badges
                   Column {
                     width: Math.max(80, parent.width - actionRow.width - Style.space(28))
                     anchors.verticalCenter: parent.verticalCenter
@@ -638,6 +693,17 @@ Panel {
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                       }
+
+                      Text {
+                        visible: agentRow.modelData.hasNsite === true
+                        textFormat: Text.PlainText
+                        text: "NSITE ✓"
+                        color: root.accent
+                        font.family: root.fontFamily
+                        font.pixelSize: Math.max(9, Style.font.caption - 2)
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                      }
                     }
 
                     Text {
@@ -646,6 +712,7 @@ Panel {
                       text: (agentRow.modelData.inSync
                         ? strings.t("agent.connected")
                         : (agentRow.modelData.connected ? strings.t("agent.outOfSync") : strings.t("agent.notConnected")))
+                        + (agentRow.modelData.hasProfile ? " · " + strings.t("agent.profileReady") : "")
                         + (agentRow.modelData.shortNpub !== "" ? " · " + agentRow.modelData.shortNpub : "")
                       color: agentRow.modelData.inSync ? root.accent : root.dim
                       font.family: root.fontFamily
@@ -654,7 +721,7 @@ Panel {
                     }
                   }
 
-                  // Per-agent actions: Sync/Connect, Drive in Terminal, Copy CLI command
+                  // Per-agent actions: Sync MCP, Launch Nsite Studio (with Skill), Bootstrap Nsite/Profile, Open Nsite
                   Row {
                     id: actionRow
                     anchors.verticalCenter: parent.verticalCenter
@@ -670,21 +737,34 @@ Panel {
                     }
 
                     PanelActionButton {
-                      iconText: "󰆍"
-                      tooltipText: Model.neutralizeMarkup(strings.t("agent.launchTooltip").arg(agentRow.modelData.name))
-                      foreground: root.foreground
+                      iconText: "🎨"
+                      tooltipText: Model.neutralizeMarkup(strings.t("agent.studioTooltip").arg(agentRow.modelData.name))
+                      foreground: root.accent
                       fontFamily: root.fontFamily
                       bordered: true
-                      onClicked: root.launchAgent(agentRow.modelData.id)
+                      onClicked: root.studioAgent(agentRow.modelData.id)
                     }
 
                     PanelActionButton {
-                      iconText: "󰆏"
-                      tooltipText: Model.neutralizeMarkup(strings.t("agent.copyTooltip").arg(agentRow.modelData.name))
+                      iconText: "🚀"
+                      tooltipText: Model.neutralizeMarkup(strings.t("agent.bootstrapTooltip").arg(agentRow.modelData.name))
                       foreground: root.foreground
                       fontFamily: root.fontFamily
                       bordered: true
-                      onClicked: root.copyCommand(agentRow.modelData.id)
+                      onClicked: root.bootstrapNsite(agentRow.modelData.id)
+                    }
+
+                    PanelActionButton {
+                      iconText: "󰖟"
+                      tooltipText: Model.neutralizeMarkup(
+                        strings.t("agent.openNsiteTooltip")
+                          .arg(agentRow.modelData.name)
+                          .arg(agentRow.modelData.nsiteAddress || "nsite://")
+                      )
+                      foreground: agentRow.modelData.hasNsite ? root.accent : root.foreground
+                      fontFamily: root.fontFamily
+                      bordered: true
+                      onClicked: root.openNsite(agentRow.modelData.id)
                     }
                   }
                 }

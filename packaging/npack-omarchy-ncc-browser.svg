@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11192e"/>
+      <stop offset="1" stop-color="#070b14"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7aa2f7"/>
+      <stop offset="1" stop-color="#3d59a1"/>
+    </linearGradient>
+    <linearGradient id="needle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#bb9af7"/>
+      <stop offset="1" stop-color="#7aa2f7"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#bg)" stroke="#293961" stroke-width="3"/>
+  <!-- Outer compass ring -->
+  <circle cx="64" cy="64" r="42" fill="none" stroke="url(#ring)" stroke-width="6"/>
+  <!-- Compass cardinal ticks -->
+  <path d="M64 16v8M64 104v8M16 64h8M104 64h8" stroke="#565f89" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Nostr Navigator compass diamond needle -->
+  <g transform="rotate(45 64 64)">
+    <path d="M64 30 L74 64 L54 64 Z" fill="url(#needle)"/>
+    <path d="M64 98 L74 64 L54 64 Z" fill="#414868"/>
+    <circle cx="64" cy="64" r="5" fill="#c0caf5"/>
+  </g>
+  <!-- Live MCP beacon dot -->
+  <circle cx="96" cy="96" r="12" fill="#73daca" stroke="#070b14" stroke-width="4"/>
+</svg>

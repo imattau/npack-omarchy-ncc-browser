@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "lostcause.ncc-browser",
+  "name": "Nostr Navigator MCP",
+  "version": "1.0.0",
+  "author": "lostcause",
+  "license": "MIT",
+  "description": "Connect Omarchy coding agents to Nostr Navigator's built-in MCP server, manage agent Nostr identities, and launch or drive the browser.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Nostr Navigator MCP",
+    "description": "Launch Nostr Navigator with MCP enabled, sync agent MCP credentials (Claude, Codex, OpenCode, Antigravity), and start agent browser sessions.",
+    "category": "AI",
+    "allowMultiple": false,
+    "defaultSection": "tray",
+    "defaults": {
+      "workspaceDir": "~/workspace/ncc-browser",
+      "preferredMode": "auto"
+    },
+    "schema": [
+      {
+        "key": "workspaceDir",
+        "type": "path",
+        "label": "ncc-browser source folder",
+        "defaultValue": "~/workspace/ncc-browser",
+        "description": "Path to the local ncc-browser checkout used for dev launches and agent-client tools."
+      },
+      {
+        "key": "preferredMode",
+        "type": "enum",
+        "label": "Launch target",
+        "options": [
+          "auto",
+          "installed",
+          "dev"
+        ],
+        "defaultValue": "auto",
+        "description": "How to launch Nostr Navigator when starting the browser from the panel."
+      }
+    ]
+  }
+}

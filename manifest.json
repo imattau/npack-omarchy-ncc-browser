@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "lostcause.ncc-browser",
   "name": "Nostr Navigator MCP",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "lostcause",
   "license": "MIT",
   "description": "Connect Omarchy coding agents to Nostr Navigator's built-in MCP server, manage agent Nostr identities, and launch or drive the browser.",

@@ -26,10 +26,20 @@ omarchy plugin add https://github.com/imattau/npack-omarchy-ncc-browser.git --en
 
 ## Install through npack
 
-Install the package from your configured npack publisher and then activate it in Omarchy:
+With `npack` 0.13.0 or newer, installing into your user store automatically
+copies the plugin into `~/.config/omarchy/plugins/lostcause.ncc-browser`,
+links the `nsite-agent-studio` skill, and enables the widget when you grant the
+`post-install-script` capability:
 
 ```sh
 npack install npub1g3vdg46zq7xpkmtdnta7l8u9684zd2p4e9wrp3xd7wv4xk7vq03svh653x/npack-omarchy-ncc-browser --user
+```
+
+If you install system-wide, skip the post-install hook, or already have a
+non-npack copy in `~/.config/omarchy/plugins/lostcause.ncc-browser`, run the
+manual activation command (pass `--force` to replace an unmanaged copy):
+
+```sh
 npack-omarchy-ncc-browser-activate
 ```
 

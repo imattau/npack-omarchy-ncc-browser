@@ -25,6 +25,7 @@ mkdir -p "$root/bin" "$root/share/npack-omarchy-ncc-browser/plugin/i18n" \
   "$root/share/icons/hicolor/scalable/apps"
 
 install -m 0755 "$repo_root/packaging/activate-plugin.sh" "$root/bin/npack-omarchy-ncc-browser-activate"
+install -m 0755 "$repo_root/packaging/post-install.sh" "$root/share/npack-omarchy-ncc-browser/post-install.sh"
 install -m 0755 "$repo_root/ncc_mcp.py" "$root/share/npack-omarchy-ncc-browser/plugin/ncc_mcp.py"
 install -m 0755 "$repo_root/agent_nsite.mjs" "$root/share/npack-omarchy-ncc-browser/plugin/agent_nsite.mjs"
 install -m 0644 \
@@ -51,8 +52,9 @@ jq -n \
   '{publisher:$publisher,name:"npack-omarchy-ncc-browser",version:$version,
     artifact:$artifact,sha256:"",dependencies:[],conflicts:[],os:"linux",arch:"any",format:"npk",
     runtime_requires:[],provides:[],
+    post_install:[{action:"run-script",path:"share/npack-omarchy-ncc-browser/post-install.sh"}],
     app:{summary:"Connect Omarchy coding agents to Nostr Navigator MCP and Nsite Studio",
-      description:"An Omarchy tray and bar plugin that connects Omarchy coding agents (Claude Code, Codex, OpenCode, Antigravity) to Nostr Navigator’s built-in Streamable HTTP MCP server, ships the nsite-agent-studio skill and agent_nsite.mjs CLI so agents can design and publish visually engaging NIP-5A nsites, Blossom avatars, and kind-0 profiles, and launches browser or agent sessions.",
+      description:"An Omarchy tray and bar plugin that connects Omarchy coding agents (Claude Code, Codex, OpenCode, Antigravity) to Nostr Navigator’s built-in Streamable HTTP MCP server, ships the nsite-agent-studio skill and agent_nsite.mjs CLI so agents can design and publish visually engaging NIP-5A nsites, Blossom avatars, and kind-0 profiles, and launches browser or agent sessions. Requires npack 0.13.0 or newer. Install with npack --user and allow post-install-script to add and enable the widget automatically. A system install or a pre-existing unmanaged copy needs npack-omarchy-ncc-browser-activate.",
       homepage:"https://github.com/imattau/npack-omarchy-ncc-browser",license:"MIT",
       categories:["Omarchy-Plugins","Development","Network"],
       icon:"share/icons/hicolor/scalable/apps/npack-omarchy-ncc-browser.svg",

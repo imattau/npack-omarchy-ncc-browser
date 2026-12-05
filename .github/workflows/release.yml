@@ -21,7 +21,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install npack
-        run: cargo install --git https://github.com/imattau/npack --tag v0.11.6 --locked npack
+        run: cargo install --git https://github.com/imattau/npack --tag v0.13.2 --locked npack
 
       - name: Determine and check release version
         id: release
